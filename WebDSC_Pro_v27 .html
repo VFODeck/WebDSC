@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>WebDSC Pro v27 - Decoder Marittimo ITU-R M.493</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', system-ui, sans-serif; background: #0b1120; color: #e2e8f0; padding: 12px; }
+  .header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #1e293b; padding: 10px 14px; border-radius: 8px; border: 1px solid #334155; margin-bottom: 10px; }
+  .header h1 { font-size: 17px; color: #38bdf8; margin-right: auto; display: flex; align-items: center; gap: 8px; }
+  .badge { font-size: 11px; background: #0284c7; color: #fff; padding: 2px 7px; border-radius: 10px; }
+  button { background: #2563eb; color: #fff; border: none; padding: 7px 12px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; transition: 0.15s; }
+  button:hover { background: #1d4ed8; }
+  button.stop { background: #dc2626; }
+  button.stop:hover { background: #b91c1c; }
+  button.sec { background: #334155; color: #e2e8f0; border: 1px solid #475569; }
+  button.sec:hover { background: #475569; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: #1e293b; padding: 8px 14px; border-radius: 8px; border: 1px solid #334155; margin-bottom: 10px; font-size: 13px; }
+  .ctrl-group { display: flex; align-items: center; gap: 6px; }
+  .custom-dd { position: relative; display: inline-block; }
+  .dd-btn { background: #0f172a; color: #f8fafc; border: 1px solid #475569; padding: 5px 10px; border-radius: 5px; font-size: 12px; cursor: pointer; min-width: 170px; text-align: left; display: flex; justify-content: space-between; align-items: center; }
+  .dd-menu { display: none; position: absolute; top: 100%; left: 0; background: #0f172a; border: 1px solid #38bdf8; border-radius: 5px; min-width: 210px; z-index: 999; box-shadow: 0 8px 20px rgba(0,0,0,0.6); margin-top: 2px; }
+  .dd-menu.open { display: block; }
+  .dd-item { padding: 7px 10px; font-size: 12px; cursor: pointer; border-bottom: 1px solid #1e293b; }
+  .dd-item:hover { background: #1e293b; color: #38bdf8; }
+  .vu-wrap { display: flex; align-items: center; gap: 6px; }
+  .vu-bar { width: 110px; height: 12px; background: #020617; border: 1px solid #475569; border-radius: 3px; overflow: hidden; }
+  .vu-fill { height: 100%; width: 0%; background: #22c55e; transition: width 0.06s; }
+  .status-pill { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 700; background: #334155; color: #94a3b8; }
+  .status-pill.active { background: #1d4ed8; color: #fff; }
+  .status-pill.sync { background: #16a34a !important; color: #fff !important; box-shadow: 0 0 10px #22c55e; }
+  .grid-top { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 10px; margin-bottom: 10px; }
+  @media (max-width: 960px) { .grid-top { grid-template-columns: 1fr; } }
+  .panel { background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px; }
+  .panel-title { font-size: 12px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
+  canvas { width: 100%; display: block; border-radius: 5px; background: #020617; border: 1px solid #334155; }
+  .table-wrap { background: #1e293b; border: 1px solid #334155; border-radius: 8px; overflow-x: auto; max-height: 340px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { background: #0f172a; color: #38bdf8; text-align: left; padding: 8px 10px; position: sticky; top: 0; border-bottom: 1px solid #334155; }
+  td { padding: 7px 10px; border-bottom: 1px solid #334155; white-space: nowrap; }
+  tr.distress { background: rgba(220, 38, 38, 0.25); color: #fecaca; font-weight: 600; }
+  tr.safety { background: rgba(234, 179, 8, 0.14); }
+  tr:hover { background: rgba(56, 189, 248, 0.1); }
+  .map-ctrls button { padding: 2px 8px; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📡 WebDSC Pro <span class="badge">v27 Fast-DSP</span></h1>
+  <button id="btnStart">▶ Avvia Audio</button>
+  <button id="btnLoadAudio" class="sec" title="Decodifica e ascolta un file WAV/MP3/OGG">📂 Carica Audio</button>
+  <input type="file" id="audioFileInput" accept="audio/*" style="display:none;">
+  <button id="btnSim" class="sec">🔊 Test Segnale DSC</button>
+  <button id="btnExport" class="sec">💾 Esporta CSV</button>
+  <button id="btnExportTxt" class="sec">📄 Esporta TXT</button>
+  <button id="btnClear" class="sec">🗑 Pulisci</button>
+  <button onclick="location.reload()" class="sec" title="Ricarica e azzera tutto">🔄 Reset (F5)</button>
+  <span id="status" class="status-pill">Fermato</span>
+</div>
+
+<div class="toolbar">
+  <div class="ctrl-group">
+    <span>Canale:</span>
+    <div class="custom-dd" id="ddFreq">
+      <button type="button" class="dd-btn" id="ddFreqBtn"><span>8414.5 kHz (USB 8412.8)</span><span>▼</span></button>
+      <div class="dd-menu" id="ddFreqMenu">
+        <div class="dd-item" data-val="2187.5 kHz" data-mode="hf">2187.5 kHz (USB 2185.8)</div>
+        <div class="dd-item" data-val="4207.5 kHz" data-mode="hf">4207.5 kHz (USB 4205.8)</div>
+        <div class="dd-item" data-val="6312.0 kHz" data-mode="hf">6312.0 kHz (USB 6310.3)</div>
+        <div class="dd-item" data-val="8414.5 kHz" data-mode="hf">8414.5 kHz (USB 8412.8)</div>
+        <div class="dd-item" data-val="12577.0 kHz" data-mode="hf">12577.0 kHz (USB 12575.3)</div>
+        <div class="dd-item" data-val="16804.5 kHz" data-mode="hf">16804.5 kHz (USB 16802.8)</div>
+        <div class="dd-item" data-val="156.525 MHz" data-mode="vhf">156.525 MHz (VHF Ch 70)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ctrl-group">
+    <span>Toni:</span>
+    <div class="custom-dd" id="ddTone">
+      <button type="button" class="dd-btn" id="ddToneBtn"><span>HF/MF (1615/1785 Hz)</span><span>▼</span></button>
+      <div class="dd-menu" id="ddToneMenu">
+        <div class="dd-item" data-mode="hf">HF/MF (1615/1785 Hz)</div>
+        <div class="dd-item" data-mode="vhf">VHF Ch 70 (1300/2100 Hz)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ctrl-group">
+    <span>Gain In:</span>
+    <input type="range" id="gainSlider" min="0.1" max="5.0" step="0.1" value="1.0" style="width:85px;">
+    <span id="gainVal" style="min-width:34px; font-variant-numeric:tabular-nums;">1.0x</span>
+  </div>
+
+  <div class="vu-wrap">
+    <div class="vu-bar"><div class="vu-fill" id="vuFill"></div></div>
+    <span id="vuText" style="display:inline-block; min-width:98px; white-space:nowrap; font-variant-numeric:tabular-nums; color:#94a3b8;">--</span>
+  </div>
+
+  <div class="ctrl-group">
+    <span>DB MMSI:</span>
+    <input type="file" id="csvFile" accept=".csv,.txt" style="max-width:165px; font-size:11px;">
+    <span id="dbCount" style="color:#38bdf8; font-weight:600;">DB: 6</span>
+  </div>
+
+  <label class="ctrl-group" style="cursor:pointer;">
+    <input type="checkbox" id="hideTest"> Nascondi TEST
+  </label>
+</div>
+
+<div class="grid-top">
+  <div class="panel">
+    <div class="panel-title">
+      <span>Analizzatore Spettro FSK &amp; Waterfall</span>
+      <span id="toneInfo" style="display:flex; align-items:center; gap:10px; font-size:11px;">
+        <span style="display:flex; align-items:center; gap:4px;"><span id="ledMark" style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#14532d; border:1px solid #22c55e;"></span><span id="lblMark" style="color:#4ade80;">MARK 1615Hz</span></span>
+        <span style="display:flex; align-items:center; gap:4px;"><span id="ledSpace" style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#7f1d1d; border:1px solid #ef4444;"></span><span id="lblSpace" style="color:#f87171;">SPACE 1785Hz</span></span>
+      </span>
+    </div>
+    <canvas id="spectrum" style="height:140px;"></canvas>
+    <canvas id="waterfall" style="height:90px; margin-top:5px;"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-title">
+      <span>Planisfero Posizioni GPS</span>
+      <div class="map-ctrls">
+        <button type="button" class="sec" id="mapZoomIn">+</button>
+        <button type="button" class="sec" id="mapZoomOut">-</button>
+        <button type="button" class="sec" id="mapReset">Reset</button>
+      </div>
+    </div>
+    <canvas id="map" style="height:235px; cursor:grab;"></canvas>
+  </div>
+</div>
+
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>UTC</th>
+        <th>Frequenza</th>
+        <th>Formato</th>
+        <th>Da (MMSI / Stazione)</th>
+        <th>A (MMSI / Dest.)</th>
+        <th>Categoria</th>
+        <th>Dettagli Messaggio</th>
+        <th>ECC</th>
+      </tr>
+    </thead>
+    <tbody id="logBody"></tbody>
+  </table>
+</div>
+
+<script>
+// ==================== 1. TABELLE PROTOCOLLO ITU-R M.493 ====================
+const FORMATS = { 102: 'Area Geografica', 112: 'DISTRESS ALERT', 114: 'Chiamata Gruppo', 116: 'Tutte le Navi', 120: 'Chiamata Selettiva' };
+const CATEGORIES = { 100: 'Routine', 108: 'Safety (Sicurezza)', 110: 'Urgency (Urgenza)', 112: 'Distress (Pericolo)' };
+const DISTRESS_NATURE = {
+  100: 'Incendio / Esplosione', 101: 'Allagamento', 102: 'Collisione', 103: 'Incaglio',
+  104: 'Sbandamento / Capovolgimento', 105: 'Affondamento', 106: 'Nave alla deriva',
+  107: 'Pericolo non specificato', 108: 'Abbandono nave', 109: 'Pirateria / Attacco',
+  110: 'Uomo in mare (MOB)', 112: 'EPIRB Emission'
+};
+const TELECOMMANDS = {
+  100: 'F3E/G3E Telefonia', 101: 'F3E/G3E Duplex', 103: 'Polling', 104: 'Impossibile aderire',
+  105: 'Fine chiamata', 106: 'Dati', 109: 'J3E Telefonia SSB', 110: 'Distress Ack',
+  112: 'Distress Relay', 113: 'F1B/J2B FEC', 115: 'F1B/J2B ARQ', 118: 'Test Transmission',
+  121: 'Aggiornamento Posizione', 126: 'Nessuna info'
+};
+
+let currentFreq = '8414.5 kHz';
+let currentToneMode = 'hf';
+let inputGainFactor = 1.0;
+let isRunning = false;
+let isSimulating = false;
+let audioCtx = null, stream = null, analyser = null, scriptNode = null;
+let decoder = null;
+const logs = [];
+const markers = [];
+
+// ==================== 2. DATABASE MMSI PERMANENTE ====================
+const mmsiDB = new Map([
+  ['002470001', 'Roma Radio [IT]'], ['002470002', 'Genova Radio [IT]'],
+  ['002470003', 'Napoli Radio [IT]'], ['002190000', 'Lyngby Radio [DK]'],
+  ['002320001', 'Falmouth CG [UK]'], ['003669999', 'USCG Commsta [US]']
+]);
+try {
+  const saved = localStorage.getItem('webdsc_mmsi_db');
+  if (saved) JSON.parse(saved).forEach(([k, v]) => mmsiDB.set(k, v));
+} catch(e) {}
+document.getElementById('dbCount').textContent = `DB: ${mmsiDB.size} MMSI`;
+
+document.getElementById('csvFile').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const lines = ev.target.result.split(/\r?\n/);
+    let added = 0;
+    for (const line of lines) {
+      const parts = line.split(/[,;|\t]/);
+      if (parts.length >= 2) {
+        const mmsi = parts[0].trim().replace(/\D/g, '');
+        const col1 = parts[1].trim().replace(/^"|"$/g, '');
+        const col2 = [parts[2], parts[3]].map(c => c ? c.trim().replace(/^"|"$/g, '') : '').find(c => c && isNaN(c)) || '';
+        const name = (col2 && isNaN(col2)) ? `${col2} [${col1}]` : col1;
+        if (mmsi.length === 9 && name) { mmsiDB.set(mmsi, name); added++; }
+      }
+    }
+    document.getElementById('dbCount').textContent = `DB: ${mmsiDB.size} MMSI`;
+    try { localStorage.setItem('webdsc_mmsi_db', JSON.stringify(Array.from(mmsiDB.entries()))); } catch(e) {}
+    alert(`Caricati ${added} record MMSI nel database permanente.`);
+  };
+  reader.readAsText(file);
+});
+
+function lookupMMSI(mmsi) {
+  if (!mmsi || mmsi.includes('?')) return mmsi;
+  if (mmsiDB.has(mmsi)) return `${mmsi} (${mmsiDB.get(mmsi)})`;
+  if (mmsi.startsWith('00')) return `${mmsi} [Costa]`;
+  if (mmsi.startsWith('0')) return `${mmsi} [Gruppo]`;
+  return mmsi;
+}
+// ==================== 3. MENU & UI ====================
+function setupDropdown(ddId, btnId, menuId, onSelect) {
+  const btn = document.getElementById(btnId), menu = document.getElementById(menuId);
+  btn.onclick = (e) => { e.stopPropagation(); document.querySelectorAll('.dd-menu').forEach(m => { if (m !== menu) m.classList.remove('open'); }); menu.classList.toggle('open'); };
+  menu.querySelectorAll('.dd-item').forEach(item => {
+    item.onclick = () => { btn.firstElementChild.textContent = item.textContent; menu.classList.remove('open'); onSelect(item); };
+  });
+}
+document.addEventListener('click', () => document.querySelectorAll('.dd-menu').forEach(m => m.classList.remove('open')));
+
+setupDropdown('ddFreq', 'ddFreqBtn', 'ddFreqMenu', (item) => {
+  currentFreq = item.dataset.val;
+  setToneMode(item.dataset.mode);
+});
+setupDropdown('ddTone', 'ddToneBtn', 'ddToneMenu', (item) => setToneMode(item.dataset.mode));
+
+function setToneMode(mode) {
+  currentToneMode = mode;
+  document.getElementById('ddToneBtn').firstElementChild.textContent = mode === 'hf' ? 'HF/MF (1615/1785 Hz)' : 'VHF Ch 70 (1300/2100 Hz)';
+  document.getElementById('lblMark').textContent = mode === 'hf' ? 'MARK 1615Hz' : 'MARK 1300Hz';
+  document.getElementById('lblSpace').textContent = mode === 'hf' ? 'SPACE 1785Hz' : 'SPACE 2100Hz';
+  if (decoder) decoder.updateFilters();
+}
+
+document.getElementById('gainSlider').oninput = (e) => {
+  inputGainFactor = parseFloat(e.target.value);
+  document.getElementById('gainVal').textContent = inputGainFactor.toFixed(1) + 'x';
+};
+
+function updateVUMeter(peak) {
+  const pct = Math.min(100, Math.round(peak * 100));
+  const fill = document.getElementById('vuFill'), txt = document.getElementById('vuText');
+  fill.style.width = pct + '%';
+  if (pct > 88) { fill.style.background = '#ef4444'; txt.textContent = `${pct}% CLIP!`; txt.style.color = '#ef4444'; }
+  else if (pct >= 12) { fill.style.background = '#22c55e'; txt.textContent = `${pct}% OK`; txt.style.color = '#22c55e'; }
+  else { fill.style.background = '#38bdf8'; txt.textContent = `${pct}% BASSO`; txt.style.color = '#94a3b8'; }
+}
+
+function setSyncLed(active) {
+  const st = document.getElementById('status');
+  if (active) { st.textContent = '● SYNC DSC'; st.classList.add('sync'); }
+  else { st.classList.remove('sync'); st.textContent = isRunning ? 'In ascolto' : 'Fermato'; }
+}
+
+// ==================== 4. FAST-DSP ENGINE (TABELLE PRECALCOLATE + BIT-SLIDING) ====================
+class FastDSCEngine {
+  constructor(sampleRate) {
+    this.fs = sampleRate;
+    this.spb = sampleRate / 100.0;
+    this.bitPhase = 0;
+    this.prevBit = 0;
+    this.streamNorm = new DSCBitStream(false);
+    this.streamInv = new DSCBitStream(true);
+    this.updateFilters();
+  }
+
+  updateFilters() {
+    this.mark = currentToneMode === 'hf' ? 1615 : 1300;
+    this.space = currentToneMode === 'hf' ? 1785 : 2100;
+    this.N = Math.round(this.spb);
+    this.ring = new Float32Array(this.N);
+    this.ringIdx = 0;
+    this.cosM = new Float32Array(this.N); this.sinM = new Float32Array(this.N);
+    this.cosS = new Float32Array(this.N); this.sinS = new Float32Array(this.N);
+    const wM = (2 * Math.PI * this.mark) / this.fs;
+    const wS = (2 * Math.PI * this.space) / this.fs;
+    for (let k = 0; k < this.N; k++) {
+      this.cosM[k] = Math.cos(wM * k); this.sinM[k] = Math.sin(wM * k);
+      this.cosS[k] = Math.cos(wS * k); this.sinS[k] = Math.sin(wS * k);
+    }
+  }
+
+  processSamples(raw, silentUI = false) {
+    const N = this.N;
+    const { cosM, sinM, cosS, sinS } = this;
+    let peak = 0;
+
+    for (let i = 0; i < raw.length; i++) {
+      const s = Math.max(-1, Math.min(1, raw[i] * inputGainFactor));
+      const a = Math.abs(s); if (a > peak) peak = a;
+
+      this.ring[this.ringIdx] = s;
+      this.ringIdx = (this.ringIdx + 1) % N;
+
+      let mI = 0, mQ = 0, sI = 0, sQ = 0;
+      for (let k = 0; k < N; k++) {
+        const val = this.ring[(this.ringIdx + k) % N];
+        mI += val * cosM[k]; mQ += val * sinM[k];
+        sI += val * cosS[k]; sQ += val * sinS[k];
+      }
+
+      const bit = (mI * mI + mQ * mQ) > (sI * sI + sQ * sQ) ? 1 : 0;
+
+      if (bit !== this.prevBit) {
+        this.prevBit = bit;
+        const err = this.bitPhase - 0.5;
+        this.bitPhase -= err * 0.15;
+      }
+
+      this.bitPhase += 1.0 / this.spb;
+      if (this.bitPhase >= 1.0) {
+        this.bitPhase -= 1.0;
+        this.streamNorm.pushBit(bit);
+        this.streamInv.pushBit(bit ^ 1);
+      }
+    }
+
+    if (!silentUI) {
+      updateVUMeter(peak);
+      const lm = document.getElementById('ledMark'), ls = document.getElementById('ledSpace');
+      if (lm && ls) {
+        const active = peak > 0.06;
+        lm.style.background = (active && this.prevBit === 1) ? '#22c55e' : '#14532d';
+        lm.style.boxShadow = (active && this.prevBit === 1) ? '0 0 8px #22c55e' : 'none';
+        ls.style.background = (active && this.prevBit === 0) ? '#ef4444' : '#7f1d1d';
+        ls.style.boxShadow = (active && this.prevBit === 0) ? '0 0 8px #ef4444' : 'none';
+      }
+    }
+  }
+}
+
+class DSCBitStream {
+  constructor(inverted) {
+    this.inverted = inverted;
+    this.bits = [];
+    this.synced = false;
+    this.bitCnt = 0;
+    this.syms = [];
+    this.timeout = null;
+  }
+
+  decodeWord(b) {
+    let val = 0, zeros = 0;
+    for (let i = 0; i < 7; i++) { if (b[i] === 1) val |= (1 << i); else zeros++; }
+    return (zeros === ((b[7] << 2) | (b[8] << 1) | b[9])) ? val : -1;
+  }
+
+  pushBit(bit) {
+    this.bits.push(bit);
+    if (this.bits.length > 30) this.bits.shift();
+
+    if (!this.synced) {
+      if (this.bits.length < 20) return;
+      const w1 = this.decodeWord(this.bits.slice(-20, -10));
+      const w2 = this.decodeWord(this.bits.slice(-10));
+      const isPhasingPair =
+        (w1 === 125 && w2 >= 104 && w2 <= 111) ||
+        (w1 >= 104 && w1 <= 111 && w2 === 125);
+      if (isPhasingPair) {
+        this.synced = true;
+        this.bitCnt = 0;
+        this.syms = [w1, w2];
+        setSyncLed(true);
+      }
+    } else {
+      this.bitCnt++;
+      if (this.bitCnt < 10) return;
+      this.bitCnt = 0;
+      const s = this.decodeWord(this.bits.slice(-10));
+      this.syms.push(s);
+
+      clearTimeout(this.timeout);
+      this.timeout = setTimeout(() => this.flush(), 450);
+
+      if (this.syms.length > 65 || (this.syms.length > 12 && [117, 122, 127].includes(s))) {
+        clearTimeout(this.timeout);
+        this.flush();
+      }
+    }
+  }
+
+  flush() {
+    if (this.syms.length >= 10) parseDSCFrame(this.syms);
+    this.synced = false;
+    this.syms = [];
+    this.bits = [];
+    setSyncLed(false);
+  }
+}
+
+let lastMsgHash = '', lastMsgTime = 0;
+function parseDSCFrame(raw) {
+  let startIdx = 0;
+  while (startIdx < raw.length && (raw[startIdx] === 125 || (raw[startIdx] >= 104 && raw[startIdx] <= 111))) startIdx++;
+  const stream = raw.slice(startIdx);
+  if (stream.length < 10) return;
+
+   const rawMsg = [];
+  let eosSeen = false;
+  for (let i = 0; i < stream.length - 4; i += 2) {
+    const dx = stream[i], rx = stream[i + 4];
+    const chosen = (dx >= 0 && dx <= 127) ? dx : ((rx >= 0 && rx <= 127) ? rx : -1);
+    rawMsg.push(chosen);
+    if (eosSeen) break;
+    if ([117, 122, 127].includes(chosen) && i > 6) eosSeen = true;
+  }
+
+  let fmtIdx = rawMsg.findIndex((s, idx) => FORMATS[s] && rawMsg[idx + 1] >= 0 && rawMsg[idx + 1] <= 99);
+  if (fmtIdx === -1) fmtIdx = rawMsg.findIndex(s => FORMATS[s]);
+  if (fmtIdx === -1) return;
+  const msg = rawMsg.slice(fmtIdx);
+  if (msg.length < 8) return;
+  const format = msg[0];
+
+  let xorCheck = (format !== 112) ? format : 0;
+  for (let i = 0; i < msg.length - 1; i++) {
+    if (msg[i] !== -1) xorCheck ^= msg[i];
+  }
+  const eccValid = (xorCheck === msg[msg.length - 1]);
+
+  const decodeMMSI = (arr) => arr.map(n => (n >= 0 && n <= 99) ? String(n).padStart(2, '0') : '??').join('').slice(0, 9);
+  let fromMMSI = '', toMMSI = '', category = 0, details = '', coords = null;
+
+  if (format === 112) {
+    fromMMSI = decodeMMSI(msg.slice(1, 6)); toMMSI = 'TUTTE LE STAZIONI'; category = 112;
+    const nature = DISTRESS_NATURE[msg[6]] || `Natura (${msg[6]})`;
+    coords = parseDSCCoords(msg.slice(7, 12));
+    const utc = `${String(msg[12] || 0).padStart(2,'0')}:${String(msg[13] || 0).padStart(2,'0')} UTC`;
+    details = `DISTRESS: ${nature} | Pos: ${coords ? coords.text : 'Non disp.'} (${utc})`;
+  } else {
+    let idx = 1;
+    if (format !== 116) { toMMSI = decodeMMSI(msg.slice(idx, idx + 5)); idx += 5; } else toMMSI = 'TUTTE LE NAVI';
+    category = msg[idx++];
+    fromMMSI = decodeMMSI(msg.slice(idx, idx + 5)); idx += 5;
+    const tc1 = TELECOMMANDS[msg[idx]] || `TC1(${msg[idx]})`;
+    const tc2 = TELECOMMANDS[msg[idx + 1]] || `TC2(${msg[idx + 1]})`;
+    details = `${tc1} / ${tc2}`;
+  }
+
+  const hash = `${format}-${fromMMSI}-${toMMSI}-${details}`;
+  if (hash === lastMsgHash && (Date.now() - lastMsgTime) < 2000) return;
+  lastMsgHash = hash; lastMsgTime = Date.now();
+
+  addMessageToLog({ format, fromMMSI, toMMSI, category, details, eccValid, coords });
+}
+
+function parseDSCCoords(c) {
+  if (c.length < 5 || c.some(v => v < 0 || v > 99) || c[0] === 99) return null;
+  const [quad, latDeg, latMin, lonDeg, lonMin] = c;
+  const latSign = (quad === 2 || quad === 3) ? -1 : 1, lonSign = (quad === 1 || quad === 3) ? -1 : 1;
+  const lat = latSign * (latDeg + latMin / 60), lon = lonSign * (lonDeg + lonMin / 60);
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return { lat, lon, text: `${latDeg}°${String(latMin).padStart(2,'0')}'${latSign>0?'N':'S'} ${lonDeg}°${String(lonMin).padStart(2,'0')}'${lonSign>0?'E':'W'}` };
+}
+
+// ==================== 5. SPETTRO & WATERFALL ====================
+function drawIdleSpectrum() {
+  const canvas = document.getElementById('spectrum'), ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+  drawSpectrumGridAndMarkers(ctx, canvas);
+}
+
+function drawSpectrumGridAndMarkers(ctx, canvas) {
+  ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const maxFreq = 3200;
+  ctx.fillStyle = '#475569'; ctx.font = '10px sans-serif';
+  for (let f = 500; f <= 3000; f += 500) {
+    const x = (f / maxFreq) * canvas.width;
+    ctx.fillRect(x, 0, 1, canvas.height); ctx.fillText(f + 'Hz', x + 3, 12);
+  }
+  const tones = currentToneMode === 'hf' ? [1615, 1785] : [1300, 2100];
+  tones.forEach((freq, idx) => {
+    const tx = (freq / maxFreq) * canvas.width;
+    ctx.strokeStyle = idx === 0 ? '#22c55e' : '#ef4444';
+    ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(tx, 0); ctx.lineTo(tx, canvas.height); ctx.stroke(); ctx.setLineDash([]);
+  });
+}
+
+function drawWaterfallLine(dataArray, maxBin) {
+  const now = performance.now();
+  if (window._lastWf && (now - window._lastWf) < 45) return;
+  window._lastWf = now;
+  const wf = document.getElementById('waterfall');
+  if (!wf) return;
+  const wCtx = wf.getContext('2d');
+  if (wf.width !== wf.offsetWidth || wf.height !== wf.offsetHeight) {
+    wf.width = wf.offsetWidth; wf.height = wf.offsetHeight;
+    wCtx.fillStyle = '#020617'; wCtx.fillRect(0, 0, wf.width, wf.height);
+  }
+  wCtx.drawImage(wf, 0, 0, wf.width, wf.height - 1, 0, 1, wf.width, wf.height - 1);
+  const imgData = wCtx.createImageData(wf.width, 1), d = imgData.data;
+  for (let x = 0; x < wf.width; x++) {
+    const bin = Math.floor((x / wf.width) * maxBin);
+    const val = dataArray[bin] || 0, p = x * 4;
+    d[p]     = val > 160 ? 255 : (val > 100 ? (val - 100) * 4 : 0);
+    d[p + 1] = val > 210 ? 255 - (val - 210) * 5 : (val > 50 ? Math.min(255, (val - 50) * 2) : 0);
+    d[p + 2] = val < 140 ? Math.min(255, val * 2 + 20) : 0;
+    d[p + 3] = 255;
+  }
+  wCtx.putImageData(imgData, 0, 0);
+  const tones = currentToneMode === 'hf' ? [1615, 1785] : [1300, 2100];
+  tones.forEach((freq, idx) => {
+    const tx = Math.round((freq / 3200) * wf.width);
+    wCtx.fillStyle = idx === 0 ? 'rgba(34,197,94,0.85)' : 'rgba(239,68,68,0.85)';
+    wCtx.fillRect(tx, 0, 1, 2);
+  });
+}
+
+function drawSpectrum(activeAnalyser, sampleRate) {
+  if (!isRunning && !isSimulating) return;
+  requestAnimationFrame(() => drawSpectrum(activeAnalyser, sampleRate));
+  const canvas = document.getElementById('spectrum'), ctx = canvas.getContext('2d');
+  const bufferLength = activeAnalyser.frequencyBinCount, dataArray = new Uint8Array(bufferLength);
+  activeAnalyser.getByteFrequencyData(dataArray);
+  canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+  drawSpectrumGridAndMarkers(ctx, canvas);
+  const maxBin = Math.floor((3200 / (sampleRate / 2)) * bufferLength);
+  ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.beginPath();
+  for (let i = 0; i < maxBin; i++) {
+    const x = (i / maxBin) * canvas.width, y = canvas.height - (dataArray[i] / 255) * (canvas.height - 20);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  drawWaterfallLine(dataArray, maxBin);
+}
+
+// ==================== 6. PLANISFERO OFFLINE ====================
+let mapZoom = 1, mapPanX = 0, mapPanY = 0, isDraggingMap = false, dragStartX = 0, dragStartY = 0;
+const CONTINENTS = [
+  [[-168,65],[-140,70],[-110,73],[-80,72],[-65,60],[-55,48],[-75,35],[-82,25],[-97,26],[-90,15],[-78,8],[-85,12],[-105,20],[-118,33],[-125,48],[-150,60],[-168,65]],
+  [[-80,10],[-62,10],[-35,-6],[-38,-15],[-52,-33],[-68,-54],[-75,-50],[-71,-18],[-81,-5],[-80,10]],
+  [[-10,36],[-9,43],[-2,48],[8,54],[10,58],[5,62],[25,71],[42,67],[55,70],[60,55],[40,42],[28,41],[24,36],[15,38],[12,44],[5,43],[-5,36],[-10,36]],
+  [[-17,15],[-5,35],[10,37],[32,31],[43,12],[51,12],[40,-15],[35,-25],[20,-35],[15,-28],[12,-6],[8,4],[-8,5],[-17,15]],
+  [[42,42],[60,55],[85,73],[130,72],[170,66],[160,55],[140,42],[122,38],[120,23],[108,21],[103,2],[98,16],[88,22],[78,8],[68,24],[56,26],[48,30],[43,13],[35,28],[42,42]],
+  [[114,-22],[130,-12],[142,-11],[153,-28],[147,-38],[136,-35],[115,-34],[114,-22]]
+];
+
+function drawMap() {
+  const canvas = document.getElementById('map'), ctx = canvas.getContext('2d');
+  canvas.width = canvas.offsetWidth; canvas.height = canvas.offsetHeight;
+  ctx.fillStyle = '#020617'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.save(); ctx.translate(mapPanX, mapPanY); ctx.scale(mapZoom, mapZoom);
+  const toXY = (lon, lat) => [((lon + 180) / 360) * canvas.width, ((90 - lat) / 180) * canvas.height];
+
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1 / mapZoom;
+  for (let lon = -150; lon <= 150; lon += 30) { const [x] = toXY(lon, 0); ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+  for (let lat = -60; lat <= 60; lat += 30) { const [, y] = toXY(0, lat); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+
+  ctx.fillStyle = '#1e3a5f'; ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1 / mapZoom;
+  CONTINENTS.forEach(poly => {
+    ctx.beginPath();
+    poly.forEach(([lon, lat], idx) => { const [x, y] = toXY(lon, lat); idx === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  });
+
+  markers.forEach(m => {
+    const [x, y] = toXY(m.lon, m.lat);
+    ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(x, y, 5 / mapZoom, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f8fafc'; ctx.font = `${11 / mapZoom}px sans-serif`; ctx.fillText(m.label, x + 7 / mapZoom, y + 3 / mapZoom);
+  });
+  ctx.restore();
+}
+
+const mapCanvas = document.getElementById('map');
+document.getElementById('mapZoomIn').onclick = () => { mapZoom = Math.min(12, mapZoom * 1.4); drawMap(); };
+document.getElementById('mapZoomOut').onclick = () => { mapZoom = Math.max(1, mapZoom / 1.4); if (mapZoom === 1) { mapPanX = 0; mapPanY = 0; } drawMap(); };
+document.getElementById('mapReset').onclick = () => { mapZoom = 1; mapPanX = 0; mapPanY = 0; drawMap(); };
+mapCanvas.onmousedown = (e) => { isDraggingMap = true; dragStartX = e.clientX - mapPanX; dragStartY = e.clientY - mapPanY; };
+window.onmouseup = () => { isDraggingMap = false; };
+mapCanvas.onmousemove = (e) => { if (!isDraggingMap) return; mapPanX = e.clientX - dragStartX; mapPanY = e.clientY - dragStartY; drawMap(); };
+
+// ==================== 7. LOGGING, AUDIO LIVE, CARICA FILE & EXPORT ====================
+function formatMMSICell(rawMMSI, resolvedText) {
+  if (rawMMSI && /^\d{9}$/.test(rawMMSI) && !rawMMSI.startsWith('0')) {
+       return '<a href="https://www.vesselfinder.' + 'com/vessels?name=' + rawMMSI + '" target="_blank" rel="noopener" style="color:#38bdf8; text-decoration:underline;" title="Cerca nave su VesselFinder">' + resolvedText + ' 🚢</a>';
+        
+  }
+  return resolvedText;
+}
+
+function addMessageToLog(msg) {
+  if (document.getElementById('hideTest').checked && msg.details.includes('Test Transmission')) return;
+  const now = new Date();
+  const utcTime = now.toISOString().slice(11, 19);
+  const fromResolved = lookupMMSI(msg.fromMMSI);
+  const toResolved = lookupMMSI(msg.toMMSI);
+  logs.unshift({ utcTime, freq: currentFreq, format: msg.format, fromResolved, toResolved, category: msg.category, details: msg.details, eccValid: msg.eccValid });
+
+  const fromHtml = formatMMSICell(msg.fromMMSI, fromResolved);
+  const toHtml = formatMMSICell(msg.toMMSI, toResolved);
+
+  const tr = document.createElement('tr');
+  if (msg.format === 112) tr.className = 'distress';
+  else if (msg.category === 108 || msg.category === 110) tr.className = 'safety';
+  tr.innerHTML = `<td>${utcTime}</td><td>${currentFreq}</td><td>${FORMATS[msg.format] || msg.format}</td><td>${fromHtml}</td><td>${toHtml}</td><td>${CATEGORIES[msg.category] || msg.category}</td><td>${msg.details}</td><td>${msg.eccValid ? '✅ OK' : '⚠️ ERR'}</td>`;
+  document.getElementById('logBody').prepend(tr);
+
+
+  if (msg.coords) { markers.push({ lat: msg.coords.lat, lon: msg.coords.lon, label: fromResolved }); drawMap(); }
+}
+
+document.getElementById('btnClear').onclick = () => { logs.length = 0; markers.length = 0; document.getElementById('logBody').innerHTML = ''; drawMap(); };
+
+document.getElementById('btnStart').onclick = async () => {
+  const btn = document.getElementById('btnStart'), status = document.getElementById('status');
+  if (isRunning) {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    if (audioCtx) audioCtx.close();
+    isRunning = false; btn.textContent = '▶ Avvia Audio'; btn.classList.remove('stop');
+    status.textContent = 'Fermato'; status.classList.remove('active');
+    document.getElementById('vuFill').style.width = '0%'; document.getElementById('vuText').textContent = '--';
+    setSyncLed(false); drawIdleSpectrum(); return;
+  }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    decoder = new FastDSCEngine(audioCtx.sampleRate);
+
+    const source = audioCtx.createMediaStreamSource(stream);
+    analyser = audioCtx.createAnalyser(); analyser.fftSize = 2048; analyser.smoothingTimeConstant = 0.5;
+    scriptNode = audioCtx.createScriptProcessor(2048, 1, 1);
+    scriptNode.onaudioprocess = (e) => decoder.processSamples(e.inputBuffer.getChannelData(0), false);
+    const muteOut = audioCtx.createGain(); muteOut.gain.value = 0.00001;
+    source.connect(analyser); analyser.connect(scriptNode); scriptNode.connect(muteOut); muteOut.connect(audioCtx.destination);
+
+    isRunning = true; btn.textContent = '⏹ Ferma Audio'; btn.classList.add('stop');
+    status.textContent = 'In ascolto'; status.classList.add('active');
+    drawSpectrum(analyser, audioCtx.sampleRate);
+  } catch (err) { alert('Impossibile accedere alla scheda audio: ' + err.message); }
+};
+
+document.getElementById('btnLoadAudio').onclick = () => document.getElementById('audioFileInput').click();
+document.getElementById('audioFileInput').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const st = document.getElementById('status');
+  st.textContent = 'Riproduzione file...'; st.classList.add('active');
+  const fCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const audioBuf = await fCtx.decodeAudioData(await file.arrayBuffer());
+  const data = audioBuf.getChannelData(0);
+  const fEngine = new FastDSCEngine(audioBuf.sampleRate);
+
+  const fAnalyser = fCtx.createAnalyser(); fAnalyser.fftSize = 2048;
+  const src = fCtx.createBufferSource(); src.buffer = audioBuf;
+  src.connect(fAnalyser); fAnalyser.connect(fCtx.destination);
+  isSimulating = true;
+  if (!isRunning) drawSpectrum(fAnalyser, audioBuf.sampleRate);
+  src.onended = () => {
+    isSimulating = false;
+    st.textContent = isRunning ? 'In ascolto' : 'Fermato';
+    if (!isRunning) st.classList.remove('active');
+    fCtx.close();
+  };
+  src.start();
+
+  let pos = 0; const step = 32768;
+  const chunkTimer = setInterval(() => {
+    if (pos >= data.length) {
+      fEngine.processSamples(new Float32Array(8000), true);
+      clearInterval(chunkTimer);
+      return;
+    }
+    fEngine.processSamples(data.subarray(pos, pos + step), true);
+    pos += step;
+  }, 10);
+  e.target.value = '';
+};
+
+document.getElementById('btnSim').onclick = () => {
+  if (isSimulating) return;
+  const simCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const simEngine = new FastDSCEngine(simCtx.sampleRate);
+  const mark = currentToneMode === 'hf' ? 1615 : 1300;
+  const space = currentToneMode === 'hf' ? 1785 : 2100;
+
+  const core = [112, 24, 71, 23, 45, 0, 100, 0, 41, 15, 12, 30, 10, 25, 126, 127];
+  let ecc = 0; for (let i = 0; i < core.length; i++) ecc ^= core[i]; core.push(ecc);
+  const txSymbols = [125, 111, 125, 110, 125, 109, 125, 108, 125, 107, 125, 106, 125, 105, 125, 104];
+  const padded = [125, 125, ...core, 127, 127];
+  for (let i = 2; i < padded.length - 2; i++) { txSymbols.push(padded[i]); txSymbols.push(padded[i - 2]); }
+
+  const bits = [];
+  for (const sym of txSymbols) {
+    let zeros = 0;
+    for (let b = 0; b < 7; b++) { const bit = (sym >> b) & 1; bits.push(bit); if (bit === 0) zeros++; }
+    bits.push((zeros >> 2) & 1, (zeros >> 1) & 1, zeros & 1);
+  }
+
+  const spb = Math.round(simCtx.sampleRate / 100);
+  const buffer = simCtx.createBuffer(1, bits.length * spb, simCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let phase = 0;
+  for (let i = 0; i < bits.length; i++) {
+    const freq = bits[i] === 1 ? mark : space;
+    for (let s = 0; s < spb; s++) { data[i * spb + s] = 0.45 * Math.sin(phase); phase += (2 * Math.PI * freq) / simCtx.sampleRate; }
+  }
+
+  const simAnalyser = simCtx.createAnalyser(); simAnalyser.fftSize = 2048;
+  const src = simCtx.createBufferSource(); src.buffer = buffer;
+  src.connect(simAnalyser); simAnalyser.connect(simCtx.destination);
+  isSimulating = true;
+  if (!isRunning) drawSpectrum(simAnalyser, simCtx.sampleRate);
+  src.onended = () => { isSimulating = false; };
+  src.start();
+
+  let pos = 0;
+  const timer = setInterval(() => {
+    if (pos >= data.length) {
+      simEngine.processSamples(new Float32Array(8000), true);
+      clearInterval(timer); isSimulating = false; simCtx.close(); return;
+    }
+    simEngine.processSamples(data.subarray(pos, pos + 4096), false);
+    pos += 4096;
+  }, 85);
+};
+
+document.getElementById('btnExportTxt').onclick = () => {
+  if (!logs.length) return alert('Nessun messaggio da esportare.');
+  const header = 'UTC      | FREQ     | FORMATO            | DA (MMSI)               | A (MMSI)                | CATEGORIA  | DETTAGLI                                 | ECC\n' + '-'.repeat(165) + '\n';
+  const rows = logs.map(l => `${l.utcTime.padEnd(8)} | ${String(l.freq).padEnd(8)} | ${(FORMATS[l.format]||String(l.format)).padEnd(18)} | ${l.fromResolved.padEnd(23)} | ${l.toResolved.padEnd(23)} | ${(CATEGORIES[l.category]||String(l.category)).padEnd(10)} | ${l.details.padEnd(40)} | ${l.eccValid ? 'OK' : 'ERR'}`).join('\n');
+  const blob = new Blob([header + rows], { type: 'text/plain;charset=utf-8;' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `WebDSC_Log_${new Date().toISOString().slice(0,10)}.txt`; a.click();
+};
+
+document.getElementById('btnExport').onclick = () => {
+  if (!logs.length) return alert('Nessun messaggio da esportare.');
+  const csv = ['UTC,Frequenza,Formato,Da,A,Categoria,Dettagli,ECC', ...logs.map(l => `"${l.utcTime}","${l.freq}","${FORMATS[l.format]||l.format}","${l.fromResolved}","${l.toResolved}","${CATEGORIES[l.category]||l.category}","${l.details}","${l.eccValid?'OK':'ERR'}"`)].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `WebDSC_Log_${new Date().toISOString().slice(0,10)}.csv`; a.click();
+};
+
+window.onload = () => { drawIdleSpectrum(); drawMap(); };
+window.onresize = () => { if (!isRunning && !isSimulating) drawIdleSpectrum(); drawMap(); };
+</script>
+</body>
+</html>
